@@ -1094,7 +1094,10 @@ window.MH_EN={
 "今の置き場と同じフォルダーです": "That is the same folder as the current one",
 "古い置き場と新しい置き場が同じ場所（または入れ子）のため、削除を中止しました": "Deletion stopped: the old and new folders are the same place (or one is inside the other)",
 "管理ファイルに想定外の内容があります": "An index file has unexpected content",
-"安全性の点検と修正：配るファイルを決まったものだけに、送られてくるデータの大きさ・形式・送り元を確認、ログイン試行を1回ずつ、パスワード変更でほかの端末のログインを無効に、パスワードは6文字以上、置き場が同じ場所なら削除しない、管理ファイルの中身を検証": "Security review and fixes: only fixed files are served; request size, format and origin are checked; login attempts are processed one at a time; changing the password logs out other devices; passwords need 6+ characters; nothing is deleted if old and new folders are the same; index file contents are validated"
+"安全性の点検と修正：配るファイルを決まったものだけに、送られてくるデータの大きさ・形式・送り元を確認、ログイン試行を1回ずつ、パスワード変更でほかの端末のログインを無効に、パスワードは6文字以上、置き場が同じ場所なら削除しない、管理ファイルの中身を検証": "Security review and fixes: only fixed files are served; request size, format and origin are checked; login attempts are processed one at a time; changing the password logs out other devices; passwords need 6+ characters; nothing is deleted if old and new folders are the same; index file contents are validated",
+"混み合っています。少し待ってからもう一度": "Busy. Please wait a moment and try again",
+"このアドレスでは開けません（IP アドレスか、この PC の名前で開いてください）": "Can't be opened at this address (use the IP address or this PC's name)",
+"安全性の追加修正：ログインを連打されても本人が入れるように、知らない名前のアドレスからの操作を断る（IP やこの PC の名前ならそのまま使える）、ログインの記録をハッシュで保存": "More security fixes: you can still log in while someone floods login attempts; requests via unknown host names are refused (IP addresses and this PC's name still work); login sessions are stored hashed"
 };
 /* 太字などをはさんだ文の訳。{b} は太字などの要素、{} は差し込み。訳では {b0} {0} の番号で並べ替える */
 window.MH_EN_SENT={

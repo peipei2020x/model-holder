@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import hashlib
+import ipaddress
 import uuid
 import hmac
 import http.client
@@ -33,9 +34,10 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.12.4"
+VERSION = "1.12.5"
 DEFAULT_PREFS = {"drive_letter": True}   # 細かい設定（増やすときはここに足す）
 CHANGELOG = [
+    ("1.12.5", "安全性の追加修正：ログインを連打されても本人が入れるように、知らない名前のアドレスからの操作を断る（IP やこの PC の名前ならそのまま使える）、ログインの記録をハッシュで保存"),
     ("1.12.4", "安全性の点検と修正：配るファイルを決まったものだけに、送られてくるデータの大きさ・形式・送り元を確認、ログイン試行を1回ずつ、パスワード変更でほかの端末のログインを無効に、パスワードは6文字以上、置き場が同じ場所なら削除しない、管理ファイルの中身を検証"),
     ("1.12.3", "安全性の修正：Hugging Face のトークンを送る相手の判定を厳密に（huggingface.co に似た別のドメインや、暗号化されていない http の通信には送らない）"),
     ("1.12.2", "Ollama の起動し直しを最小限に：止めるのは Ollama 本体のプロセスだけ、まず普通に終了を頼んで残ったものだけ強制終了、Ollama を起動し直すのは利用者が押したときだけ（置き場の名前変更を自動で直したときも知らせるだけ。開くたびに確認を出さない）"),
@@ -2783,6 +2785,7 @@ def fs_list(path):
 SESSIONS = {}
 FAILS = {}
 LOGIN_LOCK = threading.Lock()
+LOGIN_SLOTS = threading.BoundedSemaphore(4)
 MIN_PASSWORD = 6
 
 
@@ -2805,9 +2808,14 @@ def check_password(pw):
     return hmac.compare_digest(hash_pw(pw, CFG["salt"]), CFG["password_hash"])
 
 
+def sess_key(tok):
+    """セッションはハッシュにして保存する（ファイルを読まれても、そのままでは使えない）"""
+    return hashlib.sha256(tok.encode()).hexdigest()
+
+
 def new_session():
     tok = secrets.token_urlsafe(32)
-    SESSIONS[tok] = now() + SESSION_DAYS * 86400
+    SESSIONS[sess_key(tok)] = now() + SESSION_DAYS * 86400
     save_json(SESS_PATH, SESSIONS)
     return tok
 
@@ -2845,7 +2853,7 @@ class Handler(BaseHTTPRequestHandler):
     def token(self):
         c = cookies.SimpleCookie(self.headers.get("Cookie") or "")
         tok = c["lv_session"].value if "lv_session" in c else None
-        if tok and SESSIONS.get(tok, 0) > now():
+        if tok and SESSIONS.get(sess_key(tok), 0) > now():
             return tok
         return None
 
@@ -2885,29 +2893,52 @@ class Handler(BaseHTTPRequestHandler):
         self.api("POST", urllib.parse.urlparse(self.path))
 
     def login(self, route, data, ip):
-        if FAILS.get(ip, (0, 0))[0] >= 8 and now() - FAILS[ip][1] < 120:
-            raise UserError("失敗が続いたため、2分ほど待ってください")
+        # 回数の確認と「1回分の予約」だけを短く鍵の中で行う。重い照合と待ち時間は鍵の外
+        with LOGIN_LOCK:
+            n, t0 = FAILS.get(ip, (0, 0))
+            if n >= 8 and now() - t0 < 120:
+                raise UserError("失敗が続いたため、2分ほど待ってください")
+            FAILS[ip] = (n + 1, now())          # 先に失敗として数え、成功したら消す（同時に送ってもすり抜けない）
         if route == "setup":
-            if CFG.get("password_hash"):
-                raise UserError("すでに設定済みです")
-            if not hmac.compare_digest(str(data.get("code", "")).strip().upper(), SETUP_CODE):
-                FAILS[ip] = (FAILS.get(ip, (0, 0))[0] + 1, now())
-                raise UserError("確認コードが違います（サーバーの画面に表示されています）")
-            if not data.get("agree"):
-                raise UserError("利用上の注意に同意してください")
-            set_password(str(data.get("password", "")))
             with CFG_LOCK:
+                if CFG.get("password_hash"):
+                    raise UserError("すでに設定済みです")
+                if not hmac.compare_digest(str(data.get("code", "")).strip().upper(), SETUP_CODE):
+                    raise UserError("確認コードが違います（サーバーの画面に表示されています）")
+                if not data.get("agree"):
+                    raise UserError("利用上の注意に同意してください")
+                set_password(str(data.get("password", "")))
                 CFG["terms"] = TERMS_VERSION
                 save_config()
         elif not check_password(str(data.get("password", ""))):
-            FAILS[ip] = (FAILS.get(ip, (0, 0))[0] + 1, now())
             time.sleep(0.6)
             raise UserError("パスワードが違います")
-        FAILS.pop(ip, None)
+        with LOGIN_LOCK:
+            FAILS.pop(ip, None)
         return self.json({"ok": True}, headers=self.cookie(new_session()))
+
+    def host_ok(self):
+        """アドレスの名前を確かめる。IP で開く（スマホ・別の PC）、localhost、この PC の名前はそのまま使える。
+        ほかの名前で開きたいときは data/config.json の allowed_hosts に足す（他人のドメインを家の中に向け直す攻撃を防ぐ）"""
+        h = (self.headers.get("Host") or "").strip().lower()
+        h = h[1:h.index("]")] if h.startswith("[") and "]" in h else h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+        if not h:
+            return False
+        try:
+            ipaddress.ip_address(h)
+            return True
+        except ValueError:
+            pass
+        me = socket.gethostname().lower().split(".")[0]
+        first, _, rest = h.partition(".")
+        local_suffix = rest in ("", "local", "lan", "home", "home.arpa", "localdomain", "internal", "intranet", "fritz.box")
+        return h == "localhost" or (first == me and local_suffix) or h in [x.lower() for x in CFG.get("allowed_hosts", [])]
 
     def api(self, method, u):
         try:
+            if not self.host_ok():
+                self.close_connection = True
+                return self.json({"error": "このアドレスでは開けません（IP アドレスか、この PC の名前で開いてください）"}, 403)
             route = u.path[5:]
             q = urllib.parse.parse_qs(u.query)
             ip = self.client_address[0]
@@ -2927,13 +2958,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"setup": not CFG.get("password_hash"), "loggedIn": bool(self.token()), "repo": REPO_URL,
                                   "version": VERSION, "app": "Model Holder"})
             if route in ("login", "setup") and method == "POST":
-                with LOGIN_LOCK:    # 1回ずつ順番に確かめる（同時に送って回数制限をすり抜けさせない）
+                if not LOGIN_SLOTS.acquire(blocking=False):   # 同時に確かめるのは少しだけ（送り続けられても本人が入れるように）
+                    raise UserError("混み合っています。少し待ってからもう一度")
+                try:
                     return self.login(route, data, ip)
+                finally:
+                    LOGIN_SLOTS.release()
             tok = self.token()
             if not tok:
                 return self.json({"error": "ログインが必要です", "auth": False}, 401)
             if route == "logout":
-                SESSIONS.pop(tok, None)
+                SESSIONS.pop(sess_key(tok), None)
                 save_json(SESS_PATH, SESSIONS)
                 return self.json({"ok": True}, headers=self.cookie("x", 0))
             res = self.route(method, route, data, q)
@@ -3309,7 +3344,7 @@ def main():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     CFG = {**DEFAULT_CONFIG, **load_json(CONFIG_PATH, {})}
     save_config()
-    SESSIONS = {k: v for k, v in load_json(SESS_PATH, {}).items() if v > now()}
+    SESSIONS = {k: v for k, v in load_json(SESS_PATH, {}).items() if v > now() and re.fullmatch(r"[0-9a-f]{64}", k)}
     DETECTED = detect_ollama_dir()
     CATALOG.update(load_json(CATALOG_PATH, {}))
     threading.Thread(target=auto_find_ollama, daemon=True).start()   # 名前が変わっていたら起動時に自動で直す
