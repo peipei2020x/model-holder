@@ -1097,7 +1097,14 @@ window.MH_EN={
 "安全性の点検と修正：配るファイルを決まったものだけに、送られてくるデータの大きさ・形式・送り元を確認、ログイン試行を1回ずつ、パスワード変更でほかの端末のログインを無効に、パスワードは6文字以上、置き場が同じ場所なら削除しない、管理ファイルの中身を検証": "Security review and fixes: only fixed files are served; request size, format and origin are checked; login attempts are processed one at a time; changing the password logs out other devices; passwords need 6+ characters; nothing is deleted if old and new folders are the same; index file contents are validated",
 "混み合っています。少し待ってからもう一度": "Busy. Please wait a moment and try again",
 "このアドレスでは開けません（IP アドレスか、この PC の名前で開いてください）": "Can't be opened at this address (use the IP address or this PC's name)",
-"安全性の追加修正：ログインを連打されても本人が入れるように、知らない名前のアドレスからの操作を断る（IP やこの PC の名前ならそのまま使える）、ログインの記録をハッシュで保存": "More security fixes: you can still log in while someone floods login attempts; requests via unknown host names are refused (IP addresses and this PC's name still work); login sessions are stored hashed"
+"安全性の追加修正：ログインを連打されても本人が入れるように、知らない名前のアドレスからの操作を断る（IP やこの PC の名前ならそのまま使える）、ログインの記録をハッシュで保存": "More security fixes: you can still log in while someone floods login attempts; requests via unknown host names are refused (IP addresses and this PC's name still work); login sessions are stored hashed",
+"同じ設定で2つ目を起動しないように（前の Model Holder が残っていると、別のポートでもう1つ動いていた）": "Prevents a second copy with the same settings from starting (a leftover Model Holder used to cause another copy on a different port)",
+"ポートの重複を防ぐ：同じ設定で2つ目を起動しない、Windows でほかのソフトが使っているポートに重ねて開かない": "Prevents port clashes: a second copy with the same settings won't start, and on Windows it never opens a port another app is already using",
+"Ollama 用の LLM モデル「{}」（約 {}）の配布元リンクが切れてしまいました。元の入手元は {} です。": "The download link for the Ollama LLM \"{}\" (about {}) is broken. The original source was {}.",
+"同じモデル（できれば同じ中身・同じ量子化）を今も配布している場所を探して、Ollama で使えるモデル名（例：ユーザー名/モデル名:タグ）か、Hugging Face の GGUF ファイルの直接リンクを教えてください。候補が複数あれば、信頼できそうな順に1行ずつ並べてください。": "Please find where the same model (ideally the same content and quantization) is still distributed, and give me either an Ollama model name (e.g. user/model:tag) or a direct link to a GGUF file on Hugging Face. If there are several, list them one per line, most trustworthy first.",
+"次からもポート {} を使います": "Port {} will be used from now on",
+"設定のポート {} はほかのソフトが使っていたため、今回は {} で起動しました。ずっとこの番号にするなら「このポートを使う」を押してください": "Configured port {} was used by another app, so {} is used this time. Press \"Use this port\" to keep this number",
+"ポートの重複を防ぐ：同じ設定で2つ目を起動しない、Windows でほかのソフトが使っているポートに重ねて開かない。設定のポートが使用中のときは今回だけ別の番号で起動し、設定は勝手に書き換えない。start.bat の後ろに番号を付けてもポートを指定できる": "Prevents port clashes: a second copy with the same settings won't start; on Windows a port used by another app is never shared; if the configured port is busy, another number is used for this run only without changing your settings; you can also pass a port to start.bat"
 };
 /* 太字などをはさんだ文の訳。{b} は太字などの要素、{} は差し込み。訳では {b0} {0} の番号で並べ替える */
 window.MH_EN_SENT={

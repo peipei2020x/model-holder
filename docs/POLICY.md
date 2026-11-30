@@ -34,7 +34,9 @@ Model Holder を作り、直すときに守る約束です。新しい機能や�
 ## 5. 勝手なことをしない
 - ブラウザを勝手に開きません。
 - このツールから起動した Ollama は、裏で動かして画面に居座らせません。
-- API キーは、その持ち主のサイト（Hugging Face・Civitai）にだけ送ります。転送先には送りません。
+- Ollama などほかのソフトに関わるのは最小限です。止める・起動し直すのは、利用者がボタンを押して確認したときだけです。
+- 同じ設定で 2 つ同時には動きません。ほかのソフトが使っているポートにも重ねて開きません。
+- API キーは、その持ち主のサイト（Hugging Face・Civitai）にだけ、暗号化された通信（https）で送ります。似た名前のサイトや転送先には送りません。
 
 ## 6. 単純に保つ
 - 複雑な仕組みはバグのもとです。同じ結果が得られるなら単純なほうを選びます。
@@ -56,7 +58,7 @@ Model Holder を作り、直すときに守る約束です。新しい機能や�
 2. **Data safety.** Files stay `.partial` until SHA256 is verified. A move deletes the source only after the copy is verified. Unplugged vaults count as "not at hand" unless the user marks them OK. Nothing is deleted without the user's choice. Vaults are plain folders, readable without this tool.
 3. **Less work for the user.** Fix automatically what can be fixed (e.g. renamed folders). Remember previous choices without skipping confirmations. Build for everyone's setup, never one person's.
 4. **Clarity.** Plain words with inline help. Facts instead of subjective judgments. Few text buttons. No layout jumps. Works on PC and phone, with a lite mode for slow phones.
-5. **No surprises.** Never open browsers on its own. Ollama started by the tool runs in the background. API keys go only to their own site, never to redirect targets.
+5. **No surprises.** Never open browsers on its own. Ollama started by the tool runs in the background. Other software (including Ollama) is touched only minimally: it is stopped or restarted only when you press the button and confirm. Only one copy runs per settings folder, and ports used by other apps are never shared. API keys go only to their own site over https, never to look-alike domains or redirect targets.
 6. **Keep it simple.** Prefer the simpler design. Use the Python standard library only. Leave RAID and other specialist jobs to other software.
 
 **Out of scope:** running models, RAID, internet exposure.

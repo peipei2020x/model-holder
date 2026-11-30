@@ -34,9 +34,10 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.12.5"
+VERSION = "1.12.6"
 DEFAULT_PREFS = {"drive_letter": True}   # 細かい設定（増やすときはここに足す）
 CHANGELOG = [
+    ("1.12.6", "ポートの重複を防ぐ：同じ設定で2つ目を起動しない、Windows でほかのソフトが使っているポートに重ねて開かない。設定のポートが使用中のときは今回だけ別の番号で起動し、設定は勝手に書き換えない。start.bat の後ろに番号を付けてもポートを指定できる"),
     ("1.12.5", "安全性の追加修正：ログインを連打されても本人が入れるように、知らない名前のアドレスからの操作を断る（IP やこの PC の名前ならそのまま使える）、ログインの記録をハッシュで保存"),
     ("1.12.4", "安全性の点検と修正：配るファイルを決まったものだけに、送られてくるデータの大きさ・形式・送り元を確認、ログイン試行を1回ずつ、パスワード変更でほかの端末のログインを無効に、パスワードは6文字以上、置き場が同じ場所なら削除しない、管理ファイルの中身を検証"),
     ("1.12.3", "安全性の修正：Hugging Face のトークンを送る相手の判定を厳密に（huggingface.co に似た別のドメインや、暗号化されていない http の通信には送らない）"),
@@ -110,7 +111,6 @@ DEFAULT_CONFIG = {
     "motion": "on",
     "skip": [],
     "sort": "name",
-    "copies": 1,
     "ai_prefs": {"chips": ["moe", "mid", "big", "both", "n5"], "note": ""},
     "vaults": [],
     "password_hash": "",
@@ -2990,7 +2990,7 @@ class Handler(BaseHTTPRequestHandler):
                                                                 "detected": DETECTED[0], "detected_source": DETECTED[1]},
                     "config": {"ollama_dir": CFG.get("ollama_dir", ""), "ollama_api": CFG.get("ollama_api"),
                                "temp_dir": CFG.get("temp_dir", ""), "temp_effective": str(temp_dir()),
-                               "hf_token": bool(CFG.get("hf_token")), "civitai_token": bool(CFG.get("civitai_token")), "vaults": CFG.get("vaults", []), "motion": CFG.get("motion", "on"), "skip": CFG.get("skip", []), "sort": CFG.get("sort", "name"), "copies": CFG.get("copies", 1), "prefs": {**DEFAULT_PREFS, **(CFG.get("prefs") or {})}, "apps": CFG.get("apps", []), "ollama_on": CFG.get("ollama_on", True),
+                               "hf_token": bool(CFG.get("hf_token")), "civitai_token": bool(CFG.get("civitai_token")), "vaults": CFG.get("vaults", []), "motion": CFG.get("motion", "on"), "skip": CFG.get("skip", []), "sort": CFG.get("sort", "name"), "prefs": {**DEFAULT_PREFS, **(CFG.get("prefs") or {})}, "apps": CFG.get("apps", []), "ollama_on": CFG.get("ollama_on", True),
                                "app_types": {k: {"label": v["label"], "accepts": v["accepts"], "hint": v["hint"]} for k, v in APP_TYPES.items()}, "relocate": relocate_state(), "ai_prefs": CFG.get("ai_prefs") or DEFAULT_CONFIG["ai_prefs"],
                                "mem_gb": sys_mem_gb(),
                                "port": PORT["now"] or CFG.get("port"), "port_cfg": CFG.get("port"), "port_note": PORT["note"], "ips": local_ips(), "version": VERSION, "repo": REPO_URL, "terms_ok": CFG.get("terms") == TERMS_VERSION, "changelog": CHANGELOG},
@@ -3064,8 +3064,12 @@ class Handler(BaseHTTPRequestHandler):
             if not 1024 <= port <= 65535:
                 raise UserError("1024〜65535 の数字にしてください")
             st = port_state(port)
-            if st == "self":
-                return {"port": port}
+            if st == "self":           # 今動いている番号を、次からも使う番号として保存するだけ
+                with CFG_LOCK:
+                    CFG["port"] = port
+                    save_config()
+                PORT["note"] = ""
+                return {"port": port, "saved": True}
             if st != "free":
                 raise UserError("そのポートは使われています。空いているポートにしてください")
             threading.Timer(0.3, switch_port, args=(port,)).start()   # 返事を送ってから切り替える
@@ -3144,8 +3148,6 @@ class Handler(BaseHTTPRequestHandler):
             elif route == "config/aiprefs":
                 chips = [str(c)[:20] for c in (data.get("chips") or [])][:30]
                 CFG["ai_prefs"] = {"chips": chips, "note": str(data.get("note") or "")[:4000]}
-            elif route == "config/copies":
-                CFG["copies"] = max(1, min(99, int(data.get("copies") or 1)))
             elif route == "config/pref":
                 k = str(data.get("key") or "")
                 if k not in DEFAULT_PREFS:
@@ -3275,6 +3277,13 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"   # Windows では「使用中のポートに重ねて開く」を防ぐ
     daemon_threads = True
 
+    def server_bind(self):
+        # Windows は、ほかのソフトが 127.0.0.1 など特定のアドレスで使っているポートにも、
+        # 0.0.0.0 で重ねて開けてしまう（どちらに届くかは相手しだい）。独占の指定で、重ねて開かない
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
 
 PORT = {"now": None, "note": ""}
 SRV = {"srv": None}
@@ -3311,6 +3320,28 @@ def suggest_port(start=8765):
     return None
 
 
+_LOCK_FILE = None
+
+
+def single_instance():
+    """同じ data フォルダーで2つ目を起動させない（作業の記録や設定を取り合って壊さないように）。
+    ファイルの鍵は、プロセスが終われば（強制終了でも）OS が自動で外す"""
+    global _LOCK_FILE
+    try:
+        f = open(DATA_DIR / "instance.lock", "a+")
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    _LOCK_FILE = f
+    return True
+
+
 def switch_port(new):
     """新しいポートで受け付けを始めてから、古いほうを閉じる（ツールは止まらない）"""
     srv = Server(("0.0.0.0", new), Handler)     # 先に確保（受け付けは古いほうを閉じたあと、メインの流れで始まる）
@@ -3342,6 +3373,12 @@ def main():
         except Exception:
             pass
     DATA_DIR.mkdir(parents=True, exist_ok=True)
+    if not single_instance():
+        cfg = load_json(CONFIG_PATH, {})
+        print("  Model Holder はすでに起動しています。同じ設定で2つ同時には動かせません。")
+        print("  Model Holder is already running. Only one copy can use the same settings.")
+        print(f"  ブラウザで開く / Open:  http://{(local_ips() or ['127.0.0.1'])[0]}:{cfg.get('port', 8765)}")
+        sys.exit(1)
     CFG = {**DEFAULT_CONFIG, **load_json(CONFIG_PATH, {})}
     save_config()
     SESSIONS = {k: v for k, v in load_json(SESS_PATH, {}).items() if v > now() and re.fullmatch(r"[0-9a-f]{64}", k)}
@@ -3367,11 +3404,12 @@ def main():
         sys.exit(1)
     SRV["srv"], PORT["now"] = srv, port
     if port != want:
-        PORT["note"] = f"設定のポート {want} はほかのソフトが使っていたため、{port} で起動しました"
-        print(f"  ※ ポート {want} はほかのソフトが使っていたため、{port} に変えました（次回からも {port} を使います）")
-        with CFG_LOCK:
-            CFG["port"] = port
-            save_config()
+        # 設定は書き換えない（今回だけの逃げ先）。ずっと変えるかは利用者が決める
+        PORT["note"] = f"設定のポート {want} はほかのソフトが使っていたため、今回は {port} で起動しました。ずっとこの番号にするなら「このポートを使う」を押してください"
+        print(f"  ※ ポート {want} はほかのソフトが使用中のため、今回は {port} で起動しました。")
+        print(f"     Port {want} is in use by another app, so {port} is used this time.")
+        print(f"     ずっと変えるには：画面の 設定 → このツール → ポート、または start.bat {port} で起動")
+        print(f"     To change it: Settings → About → Port in the browser, or run: start.bat {port}")
     srv.daemon_threads = True
     line = "─" * 52
     print(line)

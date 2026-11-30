@@ -551,8 +551,8 @@ requestAnimationFrame(tick);
 
 /* ─── 描画 ─── */
 const SIG = {
-  home: d => JSON.stringify([d.found, (d.lost || []).map(x => [x.key, x.ok]), d.config.copies, d.config.skip, [...activeLocs()], d.locations.map(l => l.media), d.models, d.ggufs, d.locations.map(l => [l.id, l.label, l.online, l.disk && Math.round(l.disk.free / 1e9)]), d.jobs.slice(0, 4).map(j => [j.id, j.status])]),
-  models: d => JSON.stringify([S.kindF, d.config.copies, d.config.sort, d.config.skip, d.lost, d.offline, d.models, d.ggufs, d.locations.map(l => [l.id, l.label, l.online]), active().map(j => [j.params.key || j.params.file, j.status])]),
+  home: d => JSON.stringify([d.found, (d.lost || []).map(x => [x.key, x.ok]), d.config.skip, [...activeLocs()], d.locations.map(l => l.media), d.models, d.ggufs, d.locations.map(l => [l.id, l.label, l.online, l.disk && Math.round(l.disk.free / 1e9)]), d.jobs.slice(0, 4).map(j => [j.id, j.status])]),
+  models: d => JSON.stringify([S.kindF, d.config.sort, d.config.skip, d.lost, d.offline, d.models, d.ggufs, d.locations.map(l => [l.id, l.label, l.online]), active().map(j => [j.params.key || j.params.file, j.status])]),
   download: d => JSON.stringify(d.locations.map(l => [l.id, l.label, l.online])),
   map: d => JSON.stringify([S.mapMode, S.mapSel, S.mapPick, d.origin_run, d.origins, d.lost, d.locations, d.models.map(m => [m.key, m.size, m.where]), d.ggufs.map(g => [g.file, g.size, g.where])]),
   jobs: d => JSON.stringify(d.jobs.map(j => [j.id, j.status, j.error, j.log.length > 0, j.order])),
@@ -1645,8 +1645,9 @@ const ACT = {
   ptchk: async () => { const v = +$("#pt").value, box = $("#ptmsg");
     try { const r = await api("port/check", { port: v }); box.innerHTML = `<span class="lab ${r.state === "free" || r.state === "self" ? "ok" : "warn"}"><i class="dot"></i>${esc(r.message)}</span>${r.suggest ? ` 空いている番号：<button class="chip" data-act="ptuse" data-p="${r.suggest}">${r.suggest}</button>` : ""}`; } catch (e) { fail(e); } },
   ptuse: el => { $("#pt").value = el.dataset.p; ACT.ptchk(); },
-  ptset: async el => { const v = +$("#pt").value; if (v === S.d.config.port) return toast("今のポートと同じです");
-    try { await api("port/set", { port: v }); toast(`ポートを ${v} に変えました。新しいアドレスへ移ります…`, "ok");
+  ptset: async el => { const v = +$("#pt").value, c = S.d.config; if (v === c.port && v === c.port_cfg) return toast("今のポートと同じです");
+    try { const r = await api("port/set", { port: v }); if (r.saved) { toast(`次からもポート ${v} を使います`, "ok"); refresh(true); return; }
+      toast(`ポートを ${v} に変えました。新しいアドレスへ移ります…`, "ok");
       setTimeout(() => { const u = new URL(location.href); u.port = v; location.href = u.toString(); }, 2000); } catch (e) { fail(e); } },
   apptog: el => api("apps/toggle", { id: el.dataset.id, on: !!el.dataset.on }).then(() => { S.sig = ""; refresh(); }).catch(fail),
   appdel: async el => { if (await confirmBox({ title: "登録を外しますか？", text: "そのソフトのフォルダーの中身はそのまま残ります。", ok: "外す" })) api("apps/remove", { id: el.dataset.id }).then(() => { S.sig = ""; refresh(); }).catch(fail); },

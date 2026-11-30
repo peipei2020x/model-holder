@@ -39,7 +39,7 @@ Ollama の LLM、GGUF ファイル、Stable Diffusion 系の画像モデルを�
 
 | | 必須 | 推奨・補足 |
 |---|---|---|
-| OS | Windows 10 / 11 | Mac・Linux でも動きますが、Ollama の自動修復・自動起動、ドライブの種類の判別などは Windows 専用です（未確認） |
+| OS | Windows 10 / 11 | Mac・Linux でも動きますが、Ollama の置き場の自動修復と起動ボタン、ドライブの種類の判別などは Windows 専用です（未確認） |
 | Python | 3.13 以上 | 追加のライブラリは不要です |
 | CPU・メモリ | 何でも可 | ツール自体は軽く、メモリは数十MB ほどしか使いません。古い PC や省電力の PC でも動きます |
 | 保管庫 | フォルダー 1 つ以上 | HDD 推奨。2 台あれば、1 回の操作で両方に保存できます |
@@ -51,11 +51,13 @@ Ollama の LLM、GGUF ファイル、Stable Diffusion 系の画像モデルを�
 
 1. [Releases](../../releases) か緑の **Code → Download ZIP** から取ってきて、好きな場所に展開します。
 2. `start.bat` をダブルクリックします。黒い画面は閉じないでください。
-3. 同じ PC か、同じ家のネットワークにあるスマホ・PC のブラウザで `http://<この PC の IP アドレス>:8765` を開きます。
-4. 初回は、黒い画面に出る**確認コード**を入れて、パスワードを決めます。
+3. 黒い画面に出るアドレス（`http://<この PC の IP アドレス>:8765` など）を、同じ PC か、同じ家のネットワークにあるスマホ・PC のブラウザで開きます。8765 をほかのソフトが使っているときは、その回だけ空いている番号（8780〜8799）で起動し、黒い画面にその番号が出ます。ずっと変えたいときは、設定の「このツール」でポートを変えるか、`start.bat 8790` のように番号を付けて起動します。
+4. 初回は、利用上の注意に同意してから、黒い画面に出る**確認コード**を入れて、パスワード（6 文字以上）を決めます。
 5. 設定で保管庫（HDD のフォルダー）を登録すれば準備完了です。
 
 Windows のファイアウォールの確認が出たら、「プライベート ネットワーク」だけを許可してください。
+
+同じフォルダーの Model Holder を 2 つ同時に起動することはできません（「すでに起動しています」と表示されます）。
 
 ## 保管庫の中身
 
@@ -101,7 +103,7 @@ More in [Screenshots](docs/SCREENSHOTS.md).
 - Exports to LM Studio, ComfyUI and Forge.
 
 **Requirements**
-- Windows 10/11 and Python 3.13+ (no extra packages). macOS/Linux run, but some features (Ollama auto-fix/start, drive type detection) are Windows-only and untested elsewhere.
+- Windows 10/11 and Python 3.13+ (no extra packages). macOS/Linux run, but some features (Ollama folder auto-fix and start button, drive type detection) are Windows-only and untested elsewhere.
 - Any CPU; the tool itself uses only a few tens of MB of RAM.
 - One or more vault folders (HDDs recommended), and temp space for the largest model (an SSD is faster).
 - A recent browser, on your home network (phones work too).
@@ -110,8 +112,8 @@ More in [Screenshots](docs/SCREENSHOTS.md).
 **Quick start**
 1. Download and extract.
 2. Run `start.bat`.
-3. Open `http://<PC IP>:8765` in a browser.
-4. On first launch, enter the setup code shown in the console and choose a password.
+3. Open the address shown in the console (e.g. `http://<PC IP>:8765`) in a browser. If 8765 is used by another app, a free port (8780–8799) is used for that run and shown there. To change it for good, set the port in Settings → About, or start with a number such as `start.bat 8790`.
+4. On first launch, agree to the notice, enter the setup code shown in the console and choose a password (6+ characters).
 5. Register a vault folder in Settings.
 
 The UI is available in English and Japanese. It follows your browser language and can be switched in Settings or on the login screen.
