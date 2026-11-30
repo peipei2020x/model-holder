@@ -33,9 +33,10 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.12.2"
+VERSION = "1.12.3"
 DEFAULT_PREFS = {"drive_letter": True}   # 細かい設定（増やすときはここに足す）
 CHANGELOG = [
+    ("1.12.3", "安全性の修正：Hugging Face のトークンを送る相手の判定を厳密に（huggingface.co に似た別のドメインや、暗号化されていない http の通信には送らない）"),
     ("1.12.2", "Ollama の起動し直しを最小限に：止めるのは Ollama 本体のプロセスだけ、まず普通に終了を頼んで残ったものだけ強制終了、Ollama を起動し直すのは利用者が押したときだけ（置き場の名前変更を自動で直したときも知らせるだけ。開くたびに確認を出さない）"),
     ("1.12.1", "英語表示の取りこぼし（一時保存先・Ollama の接続表示・進み具合・保管日）を修正、README に画面写真を追加"),
     ("1.12.0", "はじめに利用上の注意への同意画面を表示（日本語・英語。内容を変えたときはもう一度確認）"),
@@ -366,14 +367,25 @@ def http_open(url, headers=None, method="GET", timeout=60, auth=None, data=None)
     return urllib.request.urlopen(req, timeout=timeout)
 
 
+HF_HOSTS = {"huggingface.co", "hf.co"}
+
+
+def host_in(host, domains):
+    """host がそのドメイン自身か、その下のサブドメインか（evilhuggingface.co のような似た名前は通さない）"""
+    return any(host == d or host.endswith("." + d) for d in domains)
+
+
 def hf_auth(url):
     """Hugging Face と Civitai は、それぞれのトークンをそのサイトにだけ送る（転送先には送らない）"""
-    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    u = urllib.parse.urlparse(url)
+    host = (u.hostname or "").lower()
+    if u.scheme != "https" and host not in CIVITAI_TEST:   # 暗号化されていない通信には、トークンを載せない
+        return None
     tok = CFG.get("hf_token")
-    if tok and (host == "hf.co" or host.endswith("huggingface.co")):
+    if tok and host_in(host, HF_HOSTS):
         return f"Bearer {tok}"
     tok = CFG.get("civitai_token")
-    if tok and any(host == d or host.endswith("." + d) for d in CIVITAI_HOSTS):
+    if tok and host_in(host, CIVITAI_HOSTS):
         return f"Bearer {tok}"
     return None
 
