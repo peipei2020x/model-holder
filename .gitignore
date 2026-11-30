@@ -1,0 +1,9 @@
+# 個人の設定（パスワード・API キー・保管庫の場所）。絶対に公開しない
+# Personal settings (password hash, API keys, vault paths). Never commit.
+data/
+
+__pycache__/
+*.pyc
+*.partial
+.llm-vault-tmp/
+*.zip
