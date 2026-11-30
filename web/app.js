@@ -397,7 +397,7 @@ function authScreen(setup) {
     <div class="kin">${[..."Model Holder"].map((c, i) => `<span style="--i:${i}">${c === " " ? "&nbsp;" : c}</span>`).join("")}</div>
     <p class="mut">${setup ? "はじめに：サーバーの画面に出ている確認コードと、新しいパスワードを入力してください" : "パスワードを入力してください"}</p>
     <form id="af">${setup ? `<label class="fld"><span>確認コード（6文字）</span><input class="inp mono" name="code" autocomplete="off" required></label>` : ""}
-    <label class="fld"><span>${setup ? "新しいパスワード（短くてもOK）" : "パスワード"}</span><input class="inp" name="pw" type="password" required autocomplete="${setup ? "new-password" : "current-password"}"></label>
+    <label class="fld"><span>${setup ? "新しいパスワード（6文字以上）" : "パスワード"}</span><input class="inp" name="pw" type="password" required ${setup ? 'minlength="6"' : ""} autocomplete="${setup ? "new-password" : "current-password"}"></label>
     <button class="btn primary big">${setup ? "設定してはじめる" : "ログイン"}</button></form>
     <div class="seg langsel" role="group" aria-label="Language">${[["ja", "日本語"], ["en", "English"]].map(([k, l]) => `<button class="${window.MH_LANG === k ? "on" : ""}" data-act="lang" data-l="${k}" lang="${k}">${l}</button>`).join("")}</div></div></div>`;
   $("#root .langsel").addEventListener("click", e => { const b = e.target.closest("[data-l]"); if (b) setLang(b.dataset.l); });
@@ -1148,7 +1148,7 @@ V.settings = d => {
     <div class="row"><input class="inp grow" id="cvt" type="password" placeholder="API キー（空欄で保存すると削除）" autocomplete="off"><button class="btn primary" data-act="civsave">${ic("check")}保存</button></div></div>
 
   <div class="card" style="--i:4"><h4>${ic("shield")}パスワード変更</h4><p>スマホなど他の端末から開くときに使います。</p>
-    <div class="row wrap"><input class="inp" id="pw0" type="password" placeholder="今のパスワード" style="flex:1;min-width:160px"><input class="inp" id="pw1" type="password" placeholder="新しいパスワード" style="flex:1;min-width:160px"><button class="btn primary" data-act="pwsave">変更</button></div></div>
+    <div class="row wrap"><input class="inp" id="pw0" type="password" placeholder="今のパスワード" style="flex:1;min-width:160px"><input class="inp" id="pw1" type="password" placeholder="新しいパスワード（6文字以上）" style="flex:1;min-width:160px"><button class="btn primary" data-act="pwsave">変更</button></div></div>
 
   <div class="card" style="--i:4"><h4>${ic("play")}使う場所（ソフト）<button class="iconbtn sm hbtn" data-act="help" data-h="apps" data-tip="説明を見る">${ic("help")}</button></h4>
     <p>モデルを実際に読み込むソフトです。使うものだけオンにすると、ダウンロードやモデル一覧に「〇〇にも入れる」「〇〇へ」が出ます。</p>
@@ -1630,12 +1630,12 @@ const ACT = {
   tbrowse: async () => { const p = await pickDir("", "一時保存先を選ぶ"); if (p) $("#tdir").value = p; },
   tsave: () => api("config/temp", { temp_dir: $("#tdir").value }).then(() => { toast("保存しました"); refresh(); }).catch(fail),
   hfsave: () => api("config/hf", { token: $("#hft").value }).then(() => { toast("保存しました"); $("#hft").value = ""; refresh(); }).catch(fail),
-  pwsave: () => api("password", { old: $("#pw0").value, new: $("#pw1").value }).then(() => { toast("パスワードを変更しました"); $("#pw0").value = $("#pw1").value = ""; }).catch(fail),
+  pwsave: () => api("password", { old: $("#pw0").value, new: $("#pw1").value }).then(() => { toast("パスワードを変更しました。新しいパスワードでログインし直してください"); authScreen(false); }).catch(fail),
   refresh: () => refresh(true),
   media: el => {
     const L = el.dataset.l, cur = S.d.locations.find(x => x.media?.letter === L)?.media || {};
     const now = cur.manual ? cur.kind : "auto";
-    const m = modal({ title: `${L}: ドライブの種類`, body: `<p class="mut" style="margin-bottom:12px">USB のスタンド経由だと、Windows が種類を教えてくれないことがあります。そのときは手動で決めてください。表示が変わるだけで、ドライブには触りません。</p>
+    const m = modal({ title: `${esc(L)}: ドライブの種類`, body: `<p class="mut" style="margin-bottom:12px">USB のスタンド経由だと、Windows が種類を教えてくれないことがあります。そのときは手動で決めてください。表示が変わるだけで、ドライブには触りません。</p>
       <div class="pick">${[["auto", "自動", cur.auto ? "判別結果：" + cur.auto.toUpperCase() : "判別できませんでした"], ["hdd", "HDD", "円盤が回る絵"], ["ssd", "SSD", "ランプが点く絵"]].map(([k, t, d]) => tglHTML(`data-k="${k}"`, now === k, t, d, "", false, true)).join("")}</div>` });
     m.el.addEventListener("click", e => { const b = e.target.closest("[data-k]"); if (b) api("config/media", { letter: L, kind: b.dataset.k }).then(() => { m.close(); toast(`${L}: を${b.dataset.k === "auto" ? "自動判別" : b.dataset.k.toUpperCase()}にしました`); refresh(); }).catch(fail); });
   },

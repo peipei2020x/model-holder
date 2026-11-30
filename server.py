@@ -33,9 +33,10 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.12.3"
+VERSION = "1.12.4"
 DEFAULT_PREFS = {"drive_letter": True}   # 細かい設定（増やすときはここに足す）
 CHANGELOG = [
+    ("1.12.4", "安全性の点検と修正：配るファイルを決まったものだけに、送られてくるデータの大きさ・形式・送り元を確認、ログイン試行を1回ずつ、パスワード変更でほかの端末のログインを無効に、パスワードは6文字以上、置き場が同じ場所なら削除しない、管理ファイルの中身を検証"),
     ("1.12.3", "安全性の修正：Hugging Face のトークンを送る相手の判定を厳密に（huggingface.co に似た別のドメインや、暗号化されていない http の通信には送らない）"),
     ("1.12.2", "Ollama の起動し直しを最小限に：止めるのは Ollama 本体のプロセスだけ、まず普通に終了を頼んで残ったものだけ強制終了、Ollama を起動し直すのは利用者が押したときだけ（置き場の名前変更を自動で直したときも知らせるだけ。開くたびに確認を出さない）"),
     ("1.12.1", "英語表示の取りこぼし（一時保存先・Ollama の接続表示・進み具合・保管日）を修正、README に画面写真を追加"),
@@ -469,6 +470,8 @@ class Store:
         self.blobs = self.root / "blobs"
 
     def blob_path(self, d):
+        if not DIGEST_RE.match(d or ""):      # HDD の管理ファイルが細工されていても、保管庫の外を指させない
+            raise UserError("管理ファイルに想定外の内容があります")
         return self.blobs / d.replace(":", "-")
 
     def man_path(self, key):
@@ -727,6 +730,8 @@ def repath_ollama(pth, auto=False):
     if not ((pth / "manifests").is_dir() or (pth / "blobs").is_dir()):
         raise UserError("そこは Ollama の置き場ではないようです（manifests と blobs のフォルダーがありません）")
     old = ollama_dir()[0]
+    if same_or_inside(pth, old):
+        raise UserError("今の置き場と同じフォルダーです")
     set_user_env("OLLAMA_MODELS", str(pth))
     with CFG_LOCK:
         CFG["ollama_dir"] = ""
@@ -2178,6 +2183,23 @@ def run_relocate(ctx, p):
     ctx.log(f"{len(complete)} 個のモデルを {new} へ用意しました。Ollama を起動し直すと切り替わります")
 
 
+def same_or_inside(a, b):
+    """a と b が同じフォルダーか、どちらかがもう一方の中にあるか（リンクや大文字小文字の違いも含めて見る）"""
+    try:
+        ra, rb = Path(a).resolve(), Path(b).resolve()
+    except OSError:
+        return True
+    if ra == rb or ra in rb.parents or rb in ra.parents:
+        return True
+    try:
+        for sub in ("", "manifests", "blobs"):
+            if (ra / sub).exists() and (rb / sub).exists() and os.path.samefile(ra / sub, rb / sub):
+                return True
+    except OSError:
+        return True
+    return False
+
+
 def run_purge_old(ctx, p):
     """移したあとの古い置き場を消す（新しい置き場に全部そろっているときだけ）"""
     rel = CFG.get("relocate") or {}
@@ -2186,6 +2208,8 @@ def run_purge_old(ctx, p):
         raise UserError("消す古い置き場がありません")
     if not rel.get("restarted"):
         raise UserError("先に Ollama を起動し直して、新しい置き場に切り替えてください（Ollama がまだ古い置き場を使っています）")
+    if same_or_inside(old, new):     # 同じ場所・入れ子なら、消すと今使っているモデルまで消えるので中止
+        raise UserError("古い置き場と新しい置き場が同じ場所（または入れ子）のため、削除を中止しました")
     ost, nst = Store(old), Store(new)
     for k, m in ost.manifests().items():
         if not m or not nst.man_path(k).exists() or not all(nst.has_blob(d, s) for d, s in manifest_blobs(m)):
@@ -2758,6 +2782,8 @@ def fs_list(path):
 # ───────────────────────── 認証 ─────────────────────────
 SESSIONS = {}
 FAILS = {}
+LOGIN_LOCK = threading.Lock()
+MIN_PASSWORD = 6
 
 
 def hash_pw(pw, salt):
@@ -2765,8 +2791,8 @@ def hash_pw(pw, salt):
 
 
 def set_password(pw):
-    if not pw:
-        raise UserError("パスワードを入力してください")
+    if len(pw) < MIN_PASSWORD:
+        raise UserError(f"パスワードは {MIN_PASSWORD} 文字以上にしてください")
     with CFG_LOCK:
         CFG["salt"] = secrets.token_hex(16)
         CFG["password_hash"] = hash_pw(pw, CFG["salt"])
@@ -2787,6 +2813,7 @@ def new_session():
 
 
 # ───────────────────────── HTTP ─────────────────────────
+WEB_FILES = {f.name for f in WEB_DIR.iterdir() if f.is_file() and re.fullmatch(r"[A-Za-z0-9_.-]+", f.name)} if WEB_DIR.is_dir() else set()
 CTYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
           ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
 
@@ -2826,8 +2853,12 @@ class Handler(BaseHTTPRequestHandler):
         return {"Set-Cookie": f"lv_session={tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}"}
 
     def body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 1_000_000:
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if not 0 <= n <= 1_000_000:          # 負の値や大きすぎる値は読まずに切る（メモリを使い切らせない）
+            self.close_connection = True
             raise UserError("データが大きすぎます")
         raw = self.rfile.read(n) if n else b""
         try:
@@ -2839,10 +2870,12 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         if u.path.startswith("/api/"):
             return self.api("GET", u)
-        p = "/index.html" if u.path in ("", "/") else u.path
-        f = (WEB_DIR / p.lstrip("/")).resolve()
-        if WEB_DIR not in f.parents or not f.is_file():
+        # 配るのは web フォルダー直下の決まったファイルだけ。パスをファイルの場所として解釈しない
+        # （\\server\share のような細工で、ログイン前に外の共有フォルダーへ接続させない）
+        name = "index.html" if u.path in ("", "/") else u.path[1:]
+        if name not in WEB_FILES:
             return self._send(404, b"not found", "text/plain")
+        f = WEB_DIR / name
         self._send(200, f.read_bytes(), CTYPES.get(f.suffix, "application/octet-stream"))
 
     def do_HEAD(self):
@@ -2851,36 +2884,51 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.api("POST", urllib.parse.urlparse(self.path))
 
+    def login(self, route, data, ip):
+        if FAILS.get(ip, (0, 0))[0] >= 8 and now() - FAILS[ip][1] < 120:
+            raise UserError("失敗が続いたため、2分ほど待ってください")
+        if route == "setup":
+            if CFG.get("password_hash"):
+                raise UserError("すでに設定済みです")
+            if not hmac.compare_digest(str(data.get("code", "")).strip().upper(), SETUP_CODE):
+                FAILS[ip] = (FAILS.get(ip, (0, 0))[0] + 1, now())
+                raise UserError("確認コードが違います（サーバーの画面に表示されています）")
+            if not data.get("agree"):
+                raise UserError("利用上の注意に同意してください")
+            set_password(str(data.get("password", "")))
+            with CFG_LOCK:
+                CFG["terms"] = TERMS_VERSION
+                save_config()
+        elif not check_password(str(data.get("password", ""))):
+            FAILS[ip] = (FAILS.get(ip, (0, 0))[0] + 1, now())
+            time.sleep(0.6)
+            raise UserError("パスワードが違います")
+        FAILS.pop(ip, None)
+        return self.json({"ok": True}, headers=self.cookie(new_session()))
+
     def api(self, method, u):
         try:
             route = u.path[5:]
             q = urllib.parse.parse_qs(u.query)
-            data = self.body() if method == "POST" else {}
             ip = self.client_address[0]
+            if method == "POST":
+                # ほかのページから操作を送らせない：画面からの送信（JSON・同じ場所から）だけを受け付ける
+                ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                origin = self.headers.get("Origin")
+                host = self.headers.get("Host") or ""
+                if ctype != "application/json" or (origin and urllib.parse.urlparse(origin).netloc != host):
+                    self.close_connection = True
+                    return self.json({"error": "この送り方は受け付けていません"}, 403)
+                if route not in ("login", "setup") and not self.token():   # ログインが要る操作は、本文を読む前に確かめる
+                    self.close_connection = True
+                    return self.json({"error": "ログインが必要です", "auth": False}, 401)
+            data = self.body() if method == "POST" else {}
             if route == "auth":
                 return self.json({"setup": not CFG.get("password_hash"), "loggedIn": bool(self.token()), "repo": REPO_URL,
                                   "version": VERSION, "app": "Model Holder"})
             if route in ("login", "setup") and method == "POST":
-                if FAILS.get(ip, (0, 0))[0] >= 8 and now() - FAILS[ip][1] < 120:
-                    raise UserError("失敗が続いたため、2分ほど待ってください")
-                if route == "setup":
-                    if CFG.get("password_hash"):
-                        raise UserError("すでに設定済みです")
-                    if not hmac.compare_digest(str(data.get("code", "")).strip().upper(), SETUP_CODE):
-                        FAILS[ip] = (FAILS.get(ip, (0, 0))[0] + 1, now())
-                        raise UserError("確認コードが違います（サーバーの画面に表示されています）")
-                    if not data.get("agree"):
-                        raise UserError("利用上の注意に同意してください")
-                    set_password(str(data.get("password", "")))
-                    with CFG_LOCK:
-                        CFG["terms"] = TERMS_VERSION
-                        save_config()
-                elif not check_password(str(data.get("password", ""))):
-                    FAILS[ip] = (FAILS.get(ip, (0, 0))[0] + 1, now())
-                    time.sleep(0.6)
-                    raise UserError("パスワードが違います")
-                FAILS.pop(ip, None)
-                return self.json({"ok": True}, headers=self.cookie(new_session()))
+                with LOGIN_LOCK:    # 1回ずつ順番に確かめる（同時に送って回数制限をすり抜けさせない）
+                    return self.login(route, data, ip)
             tok = self.token()
             if not tok:
                 return self.json({"error": "ログインが必要です", "auth": False}, 401)
@@ -3157,7 +3205,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not check_password(str(data.get("old", ""))):
                     raise UserError("今のパスワードが違います")
                 set_password(str(data.get("new", "")))
-                return None
+                SESSIONS.clear()          # 変えたら、ほかの端末（盗まれたものを含む）のログインはすべて無効にする
+                save_json(SESS_PATH, SESSIONS)
+                return {"ok": True, "relogin": True}
             else:
                 raise UserError("不明な操作です")
             save_config()

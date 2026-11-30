@@ -1086,7 +1086,15 @@ window.MH_EN={
 "Ollama の置き場の名前が変わっていたので、{} に直しました。Ollama を起動し直すと切り替わります（使用中のため自動では止めませんでした）": "The Ollama folder was renamed, so it was fixed to {}. Restart Ollama to switch (it was in use, so it wasn't stopped automatically)",
 "Ollama の起動し直しを最小限に：止めるのは Ollama 本体のプロセスだけ、まず普通に終了を頼んで残ったものだけ強制終了、Ollama を起動し直すのは利用者が押したときだけ（置き場の名前変更を自動で直したときも知らせるだけ。開くたびに確認を出さない）": "Minimal Ollama restarts: only Ollama's own processes are stopped, a normal exit is requested first and only leftovers are force-closed, and Ollama is restarted only when you press the button (an auto-fixed folder rename just notifies you; no prompt on every visit)",
 "Ollama の置き場の名前が変わっていたので、{} に直しました。Ollama を起動し直すと切り替わります": "The Ollama folder was renamed, so it was fixed to {}. Restart Ollama to switch",
-"安全性の修正：Hugging Face のトークンを送る相手の判定を厳密に（huggingface.co に似た別のドメインや、暗号化されていない http の通信には送らない）": "Security fix: stricter check of where the Hugging Face token is sent (never to look-alike domains such as evilhuggingface.co, or over unencrypted http)"
+"安全性の修正：Hugging Face のトークンを送る相手の判定を厳密に（huggingface.co に似た別のドメインや、暗号化されていない http の通信には送らない）": "Security fix: stricter check of where the Hugging Face token is sent (never to look-alike domains such as evilhuggingface.co, or over unencrypted http)",
+"新しいパスワード（6文字以上）": "New password (6+ characters)",
+"パスワードを変更しました。新しいパスワードでログインし直してください": "Password changed. Please log in again with the new password",
+"パスワードは {} 文字以上にしてください": "Use at least {} characters for the password",
+"この送り方は受け付けていません": "This kind of request is not accepted",
+"今の置き場と同じフォルダーです": "That is the same folder as the current one",
+"古い置き場と新しい置き場が同じ場所（または入れ子）のため、削除を中止しました": "Deletion stopped: the old and new folders are the same place (or one is inside the other)",
+"管理ファイルに想定外の内容があります": "An index file has unexpected content",
+"安全性の点検と修正：配るファイルを決まったものだけに、送られてくるデータの大きさ・形式・送り元を確認、ログイン試行を1回ずつ、パスワード変更でほかの端末のログインを無効に、パスワードは6文字以上、置き場が同じ場所なら削除しない、管理ファイルの中身を検証": "Security review and fixes: only fixed files are served; request size, format and origin are checked; login attempts are processed one at a time; changing the password logs out other devices; passwords need 6+ characters; nothing is deleted if old and new folders are the same; index file contents are validated"
 };
 /* 太字などをはさんだ文の訳。{b} は太字などの要素、{} は差し込み。訳では {b0} {0} の番号で並べ替える */
 window.MH_EN_SENT={
