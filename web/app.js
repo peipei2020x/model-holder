@@ -491,7 +491,8 @@ function schedule() {
 }
 function chrome() {
   const rel = S.d.config.relocate;
-  if (rel && !rel.restarted && !askedRestart && !S.d.jobs.some(j => j.type === "relocate" && (j.status === "running" || j.status === "queued"))) { askedRestart = true; setTimeout(askRestart, 400); }
+  // 聞くのは、この画面で利用者が「置き場を移す」を始めて、それが終わったときの1回だけ（開くたびには出さない）
+  if (S.wantRestart && rel && !rel.restarted && !S.d.jobs.some(j => j.type === "relocate" && (j.status === "running" || j.status === "queued"))) { S.wantRestart = false; setTimeout(askRestart, 400); }
   const d = S.d, act = active(), run = act.find(j => j.status === "running");
   const bj = $('[data-badge="jobs"]') && $$('[data-badge="jobs"]');
   bj.forEach(b => { b.textContent = act.length; b.classList.toggle("show", act.length > 0); });
@@ -1331,11 +1332,10 @@ async function relocateModal() {
     foot: `<button class="btn ghost" data-mclose>やめる</button><button class="btn primary" id="lgo" disabled>${ic("move")}移す</button>` });
   try { const p = await api("plan", { action: "relocate", dest }); $("#lp", m.el).innerHTML = planHTML(p); $("#lgo", m.el).disabled = !p.ok; }
   catch (e) { $("#lp", m.el).innerHTML = `<div class="note bad">${ic("alert")}<div>${esc(e.message)}</div></div>`; }
-  $("#lgo", m.el).addEventListener("click", () => job("relocate", { dest }, "Ollama のモデルを新しい置き場へコピーしています", $("#lgo", m.el), () => m.close()));
+  $("#lgo", m.el).addEventListener("click", () => (S.wantRestart = true) && job("relocate", { dest }, "Ollama のモデルを新しい置き場へコピーしています", $("#lgo", m.el), () => m.close()));
 }
 
 /* 移したあと：Ollama を起動し直してよいか、ひと言聞く */
-let askedRestart = false;
 async function askRestart() {
   const r = S.d.config.relocate; if (!r) return;
   const ok = await confirmBox({ title: "Ollama を起動し直しますか？", ok: "今すぐ起動し直す",

@@ -1082,7 +1082,10 @@ window.MH_EN={
 "{} ({})": "{} ({})",
 "{}・{}/s・残り約{}": "{} · {}/s · about {} left",
 "保管日 {}・入手元 {}": "Stored {} · Source {}",
-"英語表示の取りこぼし（一時保存先・Ollama の接続表示・進み具合・保管日）を修正、README に画面写真を追加": "Fixed untranslated English text (temp folder, Ollama status, progress, stored date); added screenshots to the README"
+"英語表示の取りこぼし（一時保存先・Ollama の接続表示・進み具合・保管日）を修正、README に画面写真を追加": "Fixed untranslated English text (temp folder, Ollama status, progress, stored date); added screenshots to the README",
+"Ollama の置き場の名前が変わっていたので、{} に直しました。Ollama を起動し直すと切り替わります（使用中のため自動では止めませんでした）": "The Ollama folder was renamed, so it was fixed to {}. Restart Ollama to switch (it was in use, so it wasn't stopped automatically)",
+"Ollama の起動し直しを最小限に：止めるのは Ollama 本体のプロセスだけ、まず普通に終了を頼んで残ったものだけ強制終了、Ollama を起動し直すのは利用者が押したときだけ（置き場の名前変更を自動で直したときも知らせるだけ。開くたびに確認を出さない）": "Minimal Ollama restarts: only Ollama's own processes are stopped, a normal exit is requested first and only leftovers are force-closed, and Ollama is restarted only when you press the button (an auto-fixed folder rename just notifies you; no prompt on every visit)",
+"Ollama の置き場の名前が変わっていたので、{} に直しました。Ollama を起動し直すと切り替わります": "The Ollama folder was renamed, so it was fixed to {}. Restart Ollama to switch"
 };
 /* 太字などをはさんだ文の訳。{b} は太字などの要素、{} は差し込み。訳では {b0} {0} の番号で並べ替える */
 window.MH_EN_SENT={

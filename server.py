@@ -33,9 +33,10 @@ from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.12.1"
+VERSION = "1.12.2"
 DEFAULT_PREFS = {"drive_letter": True}   # 細かい設定（増やすときはここに足す）
 CHANGELOG = [
+    ("1.12.2", "Ollama の起動し直しを最小限に：止めるのは Ollama 本体のプロセスだけ、まず普通に終了を頼んで残ったものだけ強制終了、Ollama を起動し直すのは利用者が押したときだけ（置き場の名前変更を自動で直したときも知らせるだけ。開くたびに確認を出さない）"),
     ("1.12.1", "英語表示の取りこぼし（一時保存先・Ollama の接続表示・進み具合・保管日）を修正、README に画面写真を追加"),
     ("1.12.0", "はじめに利用上の注意への同意画面を表示（日本語・英語。内容を変えたときはもう一度確認）"),
     ("1.11.1", "設定の言語切り替えを独立した欄に、「このツール」に公開ページ（リポジトリ・ライセンス・利用上の注意・設計方針・不具合の報告）へのリンクを追加。自動で直した知らせが再読み込みのたびに出ないように"),
@@ -557,7 +558,7 @@ def set_user_env(name, value):
 
 PS_OLLAMA = r"""
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
-Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'ollama*' } |
+Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(ollama|ollama app|ollama_llama_server)\.exe$' } |
   Select-Object ProcessId,Name,ExecutablePath,CommandLine | ConvertTo-Json -Compress
 """
 
@@ -723,15 +724,9 @@ def repath_ollama(pth, auto=False):
     FOUND[:] = [f for f in FOUND if f.get("kind") != "ollama"]
     invalidate_inventory()
     if auto:
-        # 古い場所はもう無いので、Ollama はモデルを1つも使えない状態。起動し直しても失うものはないので、自動で切り替える
-        ok, msg = restart_ollama(str(pth))
-        if ok:
-            with CFG_LOCK:
-                CFG["relocate"]["restarted"] = True
-                save_config()
-        notify_once(f"Ollama の置き場の名前が変わっていたので、{pth} に自動で直しました" + ("（Ollama も起動し直しました）" if ok else f"（Ollama は手動で起動し直してください：{msg}）"))
+        # Ollama を起動し直すかは利用者が決める。ここでは設定を直して知らせるだけ（ホームと設定に「起動し直す」が出る）
+        notify_once(f"Ollama の置き場の名前が変わっていたので、{pth} に直しました。Ollama を起動し直すと切り替わります")
         log(AUTOFIX["msg"])
-
 
 def auto_find_ollama():
     """Ollama の置き場が消えていたら（名前変更・移動）、同じドライブの浅いところを探し、1か所だけ見つかれば自動で直す"""
@@ -768,15 +763,28 @@ def auto_find_ollama():
             FOUND.append({"path": str(h), "id": None, "label": "Ollama の置き場", "kind": "ollama"})
 
 
+def stop_ollama(procs):
+    """Ollama 本体だけを止める。まず普通に終わるよう頼み、残ったものだけ強制終了する（Ollama 以外のソフトには触らない）"""
+    nw = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    pids = [str(p["ProcessId"]) for p in procs if p.get("ProcessId")]
+    for pid in pids:
+        subprocess.run(["taskkill", "/PID", pid], capture_output=True, creationflags=nw)
+    for _ in range(12):            # 最大6秒、自分で終わるのを待つ
+        time.sleep(0.5)
+        left = {str(p["ProcessId"]) for p in _ollama_procs()} & set(pids)
+        if not left:
+            return
+    for pid in left:
+        subprocess.run(["taskkill", "/PID", pid, "/F"], capture_output=True, creationflags=nw)
+    time.sleep(1)
+
+
 def restart_ollama(new_dir):
-    """Ollama を止めて、新しい置き場の設定で起動し直す（画面の確認を経てから呼ばれる）"""
+    """Ollama を止めて、新しい置き場の設定で起動し直す（利用者の確認を経てから呼ばれる）"""
     if os.name != "nt":
         return False, "Windows 以外では自動の再起動に対応していません"
     procs = _ollama_procs()
-    for p in procs:
-        subprocess.run(["taskkill", "/PID", str(p["ProcessId"]), "/F"], capture_output=True,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    time.sleep(2)
+    stop_ollama(procs)
     if _launch_ollama(new_dir, procs):
         return True, "Ollama を起動し直しました（裏で動いています。タスクトレイのアイコンから開けます）"
     return False, "Ollama を自動で起動できませんでした。スタートメニューから Ollama を起動してください"
